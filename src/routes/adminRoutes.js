@@ -8,6 +8,7 @@ import {
   manualTimetableEntries,
   validateManualTimetableController,
   manualTimetableVersions,
+  manualTimetableDrafts,
   createManualTimetableVersionController,
   generateManualTimetableController,
   createManualTimetableEntryController,
@@ -45,6 +46,7 @@ router.put('/calendar', updateCalendar)
 router.get('/manual-timetable/options', manualTimetableOptions)
 router.get('/manual-timetable/entries', manualTimetableEntries)
 router.get('/manual-timetable/versions', manualTimetableVersions)
+router.get('/manual-timetable/drafts', manualTimetableDrafts)
 router.post('/manual-timetable/versions', createManualTimetableVersionController)
 router.post('/manual-timetable/validate', validateManualTimetableController)
 router.post('/manual-timetable/generate', generateManualTimetableController)

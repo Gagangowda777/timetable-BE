@@ -6,6 +6,7 @@ import {
   listManualTimetableEntries,
   validateManualTimetable,
   getManualTimetableVersions,
+  getDepartmentDraftTimetables,
   createManualTimetableVersion,
   createManualTimetableEntry,
   updateManualTimetableEntry,
@@ -71,6 +72,10 @@ export async function createManualTimetableVersionController(request, response) 
 
 export async function manualTimetableVersions(request, response) {
   response.json(await getManualTimetableVersions(request.app.locals.database, request.user, request.query))
+}
+
+export async function manualTimetableDrafts(request, response) {
+  response.json(await getDepartmentDraftTimetables(request.app.locals.database, request.user, request.query.departmentId))
 }
 
 export async function generateManualTimetableController(request, response) {

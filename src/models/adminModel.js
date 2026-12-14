@@ -208,6 +208,51 @@ export async function getManualTimetableVersions(database, user, input) {
   }
 }
 
+// Every draft timetable version in one department, with the names of its
+// section, program, batch and semester.
+export async function getDepartmentDraftTimetables(database, user, requestedDepartmentId) {
+  const departmentId = user.role === 'department-admin' ? user.departmentId : Number(requestedDepartmentId)
+  const filter = Number.isSafeInteger(departmentId) && departmentId > 0 ? { departmentId, status: 'Draft' } : { status: 'Draft' }
+  const versions = await database.collection('timetable_versions').find(filter).sort({ id: -1 }).toArray()
+  if (!versions.length) return { drafts: [] }
+  const idsOf = (field) => [...new Set(versions.map((item) => item[field]).filter((value) => value != null))]
+  const [departments, years, programs, batches, semesters, sections, entries] = await Promise.all([
+    database.collection('departments').find({ id: { $in: idsOf('departmentId') } }).toArray(),
+    database.collection('academic_years').find({ id: { $in: idsOf('academicYearId') } }).toArray(),
+    database.collection('programs').find({ id: { $in: idsOf('programId') } }).toArray(),
+    database.collection('batches').find({ id: { $in: idsOf('batchId') } }).toArray(),
+    database.collection('semesters').find({ id: { $in: idsOf('semesterId') } }).toArray(),
+    database.collection('sections').find({ id: { $in: idsOf('sectionId') } }).toArray(),
+    database.collection('schedules').find({ versionId: { $in: versions.map((item) => item.id) } }).toArray(),
+  ])
+  const byId = (list) => new Map(list.map((item) => [item.id, item]))
+  const departmentById = byId(departments)
+  const yearById = byId(years)
+  const programById = byId(programs)
+  const batchById = byId(batches)
+  const semesterById = byId(semesters)
+  const sectionById = byId(sections)
+  const entriesByVersion = new Map()
+  for (const entry of entries) entriesByVersion.set(entry.versionId, (entriesByVersion.get(entry.versionId) || 0) + 1)
+  return {
+    departmentId: filter.departmentId || null,
+    drafts: versions.map((version) => {
+      const section = sectionById.get(version.sectionId)
+      return {
+        id: version.id, versionNumber: version.versionNumber, status: version.status,
+        createdAt: version.createdAt || null,
+        entryCount: entriesByVersion.get(version.id) || 0,
+        departmentId: version.departmentId, department: departmentById.get(version.departmentId)?.name || null,
+        academicYearId: version.academicYearId, academicYear: yearById.get(version.academicYearId)?.name || null,
+        programId: version.programId, program: programById.get(version.programId)?.name || null,
+        batchId: version.batchId, batch: batchById.get(version.batchId)?.name || null,
+        semesterId: version.semesterId, semester: semesterById.get(version.semesterId)?.name || null,
+        sectionId: version.sectionId, section: section ? `${section.code} · ${section.name}` : null,
+      }
+    }),
+  }
+}
+
 export async function createManualTimetableVersion(database, user, input) {
   const { scope, versions } = await ensureManualTimetableVersion(database, user, input)
   const draft = versions.find((version) => version.status === 'Draft')
@@ -578,11 +623,12 @@ export async function setScheduleStatus(database, user, ids, status, transitionD
   const transitions = {
     'department-admin': {
       'Awaiting approval': ['Draft', 'Returned for changes'],
+      Approved: ['Draft', 'Returned for changes'],
       Published: ['Approved'],
     },
     'academic-admin': {
       'Under review': ['Awaiting approval'],
-      Approved: ['Under review'],
+      Approved: ['Draft', 'Under review'],
       Rejected: ['Under review'],
       'Returned for changes': ['Under review'],
     },

@@ -13,21 +13,28 @@ async function listUserSchedules(database, user) {
     : user.programId && user.cohort
       ? { programId: user.programId, cohort: user.cohort }
       : { departmentId: user.departmentId }
-  const schedules = await database.collection('schedules').find({ ...filter, status: 'Published' }).toArray()
-  const [rooms, faculty, departments] = await Promise.all([
-    database.collection('rooms').find({ id: { $in: schedules.map((item) => item.roomId) } }).toArray(),
-    database.collection('users').find({ id: { $in: schedules.map((item) => item.facultyId) } }).toArray(),
-    database.collection('departments').find({ id: { $in: schedules.map((item) => item.departmentId) } }).toArray(),
-  ])
-  const roomById = new Map(rooms.map((item) => [item.id, item]))
-  const facultyById = new Map(faculty.map((item) => [item.id, item]))
-  const departmentById = new Map(departments.map((item) => [item.id, item]))
+  // One aggregation fetches the schedules with their room, faculty and
+  // department names, so the dashboard needs a single database round trip.
+  const schedules = await database.collection('schedules').aggregate([
+    { $match: { ...filter, status: 'Published' } },
+    { $lookup: { from: 'rooms', localField: 'roomId', foreignField: 'id', as: 'roomDocs' } },
+    { $lookup: { from: 'users', localField: 'facultyId', foreignField: 'id', as: 'facultyDocs' } },
+    { $lookup: { from: 'departments', localField: 'departmentId', foreignField: 'id', as: 'departmentDocs' } },
+    {
+      $addFields: {
+        roomName: { $first: '$roomDocs.name' },
+        facultyName: { $first: '$facultyDocs.name' },
+        departmentName: { $first: '$departmentDocs.name' },
+      },
+    },
+    { $project: { roomDocs: 0, facultyDocs: 0, departmentDocs: 0 } },
+  ]).toArray()
   const dayOrder = weekdays
   return schedules.map((schedule) => ({
     id: schedule.id, day: schedule.day, start: schedule.start, end: schedule.end,
     course: schedule.subject, code: schedule.code, group: schedule.cohort,
-    room: roomById.get(schedule.roomId)?.name, instructor: facultyById.get(schedule.facultyId)?.name,
-    department: departmentById.get(schedule.departmentId)?.name,
+    room: schedule.roomName, instructor: schedule.facultyName,
+    department: schedule.departmentName,
   })).sort((left, right) => dayOrder.indexOf(left.day) - dayOrder.indexOf(right.day) || left.start.localeCompare(right.start))
 }
 

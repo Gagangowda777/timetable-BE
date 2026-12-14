@@ -186,6 +186,27 @@ async function seed() {
     await insert('conflicts', { type, day, start, end, detail, schedules: scheduleNames, departmentId, isCrossDepartment, status: 'Open' })
   }
 
+  console.log('Seeding Demo Notifications...')
+  const studentId = users['student@demo.edu']
+  const notificationSeeds = [
+    ['Room change: CSC 220', 'Programming II moves to Room B106 on Monday 13:00-14:15. Check the room before you go.', 35],
+    ['Time change: MTH 204', 'Discrete Mathematics now starts at 08:30 in Room A201 for the rest of the semester.', 180],
+    ['Class cancelled: RES 201', 'Research Methods on Wednesday 13:00 is cancelled this week. Your lecturer will post a new date.', 1440],
+    ['Semester timetable published', 'Your Semester 1 timetable is published. Open the weekly view to check your rooms and times.', 2880],
+  ]
+  if (studentId) {
+    for (const [title, message, minutesAgo] of notificationSeeds) {
+      const notificationId = await nextId('notifications')
+      await db.collection('notifications').insertOne({
+        id: notificationId,
+        userId: studentId,
+        title,
+        message,
+        createdAt: new Date(Date.now() - minutesAgo * 60000),
+      })
+    }
+  }
+
   console.log('Seeding System Settings & Audit Logs...')
   const settings = {
     institutionName: 'Timetable Allocation & Management Portal',
